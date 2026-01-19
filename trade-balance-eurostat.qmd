@@ -1,0 +1,769 @@
+---
+title: "Διεθνές Εμπόριο, Εξωστρέφεια και Οικονομική Ανάπτυξη στην Ευρωπαϊκή Ένωση"
+subtitle: "Χώρες Ευρωπαϊκής Ένωσης 2013-2024"
+author: "Μιχαήλ Σιάρκος"
+date: today
+date-format: "D MMMM YYYY"
+lang: el
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-title: "Περιεχόμενα"
+    number-sections: true
+    theme: cosmo
+    code-fold: true
+    code-tools: true
+    code-summary: "Εμφάνιση κώδικα"
+    embed-resources: true
+    fig-width: 10
+    fig-height: 7
+    self-contained: true
+    html-math-method: katex
+execute:
+  warning: false
+  message: false
+  echo: true
+  cache: false
+---
+
+# Εισαγωγή
+
+Η παρούσα έκθεση παρουσιάζει μια συνολική ανάλυση των εμπορικών ροών και της οικονομικής απόδοσης των χωρών της Ευρωπαϊκής Ένωσης για την περίοδο 2013-2024. Η ανάλυση εστιάζει στις εξαγωγές, τις εισαγωγές, το εμπορικό ισοζύγιο και τους δείκτες οικονομικής ανάπτυξης, με ειδική αναφορά στην Ελλάδα και τη σύγκρισή της με άλλες ευρωπαϊκές οικονομίες.
+
+## Σκοπός της Ανάλυσης
+
+Οι κύριοι στόχοι της παρούσας μελέτης είναι:
+
+- Η καταγραφή και ανάλυση των διαχρονικών τάσεων στις εμπορικές συναλλαγές των κρατών-μελών της ΕΕ
+- Η αξιολόγηση της σχετικής θέσης της Ελλάδας στο ευρωπαϊκό εμπορικό περιβάλλον
+- Η διερεύνηση της σχέσης μεταξύ εμπορικής δραστηριότητας και οικονομικής ανάπτυξης
+- Η παροχή τεκμηριωμένων στοιχείων για τη διαμόρφωση οικονομικής πολιτικής
+
+# Μεθοδολογία και Δεδομένα
+
+## Φόρτωση Βιβλιοθηκών και Δεδομένων
+
+```{r setup}
+# Φόρτωση βιβλιοθηκών
+library(tidyverse)
+library(readxl)
+library(eurostat)
+library(sf)
+library(leaflet) 
+library(plotly) 
+library(ggrepel)
+library(viridis)
+library(countrycode)
+
+# Ρυθμίσεις για plotly
+options(warn = -1)
+
+
+
+# Φόρτωση δεδομένων 
+exports <- read_excel("data/Exports.xlsx")
+imports <- read_excel("data/Imports.xlsx")
+trade_balance <- read_excel("data/TradeBalance.xlsx")
+growth_rate <- read_excel("data/GrowthRate.xlsx")
+gdp_mp <- read_excel("data/GDPmp.xlsx")
+exp_goods <- read_excel("data/ExportsGoods.xlsx") %>% select(geo = TIME, exp_g = `2023`)
+exp_serv  <- read_excel("data/ExportsServices.xlsx") %>% select(geo = TIME, exp_s = `2023`)
+imp_goods <- read_excel("data/ImportsGoods.xlsx") %>% select(geo = TIME, imp_g = `2023`)
+imp_serv  <- read_excel("data/ImportsServices.xlsx") %>% select(geo = TIME, imp_s = `2023`)
+```
+
+## Επεξεργασία Δεδομένων
+
+Τα δεδομένα μετατράπηκαν σε μορφή tidy για τη διευκόλυνση της ανάλυσης και της οπτικοποίησης.
+
+```{r data-processing}
+# Μετατροπή σε Tidy Format
+tidy_data <- function(df, value_name) {
+  df %>%
+    mutate(across(-TIME, as.numeric)) %>% 
+    pivot_longer(cols = -TIME, names_to = "year", values_to = value_name) %>%
+    mutate(year = as.numeric(year)) %>%
+    rename(geo = TIME)}
+
+exports_tidy <- tidy_data(exports, "exports_val")
+imports_tidy <- tidy_data(imports, "imports_val")
+trade_tidy   <- tidy_data(trade_balance, "trade_val")
+growth_tidy  <- tidy_data(growth_rate, "growth_val")
+gdp_mp_tidy  <- tidy_data(gdp_mp, "gdp_val")
+
+
+# Φιλτράρισμα
+exports_eu <- exports_tidy |> filter(!str_detect(geo, "European Union"))
+imports_eu <- imports_tidy |> filter(!str_detect(geo, "European Union"))
+static_data <- exports_tidy %>% 
+  filter(!str_detect(geo, "European Union")) %>% 
+  filter(!str_detect(geo, "Euro area"))
+static_data_imp <- imports_tidy %>% 
+  filter(!str_detect(geo, "European Union")) %>%  
+  filter(!str_detect(geo, "Euro area"))
+```
+
+# Διαχρονική Εξέλιξη Εξαγωγών στην ΕΕ
+
+Η ανάλυση της διαχρονικής εξέλιξης των εξαγωγών αποτελεί θεμελιώδη δείκτη της εξωστρέφειας και της παραγωγικής ικανότητας των ευρωπαϊκών οικονομιών.
+
+## Συγκριτική Ανάλυση Εξαγωγών
+
+```{r exports-evolution, fig.height=8, fig.width=12}
+#Διαχρονικη εξελιξη Εξωγωγων
+last_points <- static_data %>% 
+  filter(year == max(year))
+
+ggplot(static_data, aes(x = year, y = exports_val, color = geo)) +
+  geom_line(size = 1) + 
+  geom_point(size = 1.5) +
+  geom_text_repel(data = last_points,
+    aes(label = geo),
+    size = 3,
+    fontface = "bold",
+    nudge_x = 1,
+    direction = "y",
+    segment.size = 0.2,
+    max.overlaps = Inf) +
+  scale_color_viridis_d(option = "turbo", name = "Χώρα") + 
+  scale_y_continuous(labels = scales::comma) +
+  scale_x_continuous(limits = c(2013, 2026), breaks = 2013:2024) +
+  labs(
+    title = "Εξαγωγές χωρών ΕΕ",
+    y = "Εξαγωγές (Εκατ. €)",
+    x = "Έτος") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+**Παρατηρήσεις:** 
+Οι εξαγωγές αγαθών στην Ευρωπαϊκή Ένωση εμφανίζουν σταθερή ανοδική πορεία την τελευταία δεκαετία, με ιδιαίτερη ενίσχυση την περίοδο μετά το 2020. 
+Η Ελλάδα παρουσιάζει βελτίωση των εξαγωγικών της επιδόσεων, ωστόσο εξακολουθεί να υπολείπεται σημαντικά των χωρών με ισχυρό βιομηχανικό και εξαγωγικό προσανατολισμό, όπως η Γερμανία. 
+Το εύρημα αυτό υποδεικνύει ότι, παρά την πρόοδο, η ελληνική οικονομία διατηρεί περιορισμένη εξαγωγική δυναμική.
+
+
+## Ανάλυση Εξαγωγών ανά Χώρα
+
+```{r exports-facet, fig.height=12, fig.width=14}
+#Εξαγωγες μεμονομενα
+plot_exports_facet <- exports_tidy %>% 
+  filter(!str_detect(geo, "European Union")) %>% 
+  filter(!str_detect(geo, "Euro area")) %>% 
+  ggplot(aes(x = year, y = exports_val)) +
+  geom_line(color = "darkgreen", size = 1) + 
+  geom_area(fill = "darkgreen", alpha = 0.2) + 
+  facet_wrap(~geo, scales = "free_y", ncol = 5) +
+  scale_y_continuous(labels = scales::comma) +
+labs(title = "Διαχρονική Εξέλιξη Εξαγωγών ανά Χώρα (2013-2024)",
+  subtitle = "Προσοχή: Η κλίμακα είναι διαφορετική για κάθε χώρα",
+  y = "Εξαγωγές (Εκατ. €)",
+  x = "") +
+  theme_minimal() +
+  theme(strip.text = element_text(face = "bold", size = 9),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 7),
+    axis.text.y = element_text(size = 6))
+
+plot_exports_facet
+```
+
+**Ερμηνεία:** Η λεπτομερής ανάλυση ανά χώρα αποκαλύπτει ετερογενείς τάσεις. Ορισμένες οικονομίες παρουσιάζουν σταθερή ανοδική πορεία, ενώ άλλες εμφανίζουν μεγαλύτερη αστάθεια και ευαισθησία σε εξωγενείς παράγοντες.
+
+## Κατανομή Εξαγωγών στην ΕΕ (2023)
+
+```{r exports-pie}
+#Pie charts Imports, Exports
+prepare_pie_data <- function(df) {
+  clean_data <- df %>%
+    rename(geo = TIME) %>%
+    select(geo, value = `2023`) %>%
+    mutate(value = as.numeric(value)) %>%
+    filter(!str_detect(geo, "European Union"), 
+           !str_detect(geo, "Euro area"))
+  greece_data <- clean_data %>% filter(geo == "Greece")
+  rest_data <- clean_data %>% filter(geo != "Greece") %>% arrange(desc(value))
+  top_5 <- rest_data %>% slice(1:5)
+  others <- rest_data %>% 
+    slice(6:n()) %>% 
+    summarise(geo = "Rest of EU", value = sum(value, na.rm = TRUE))
+  bind_rows(top_5, greece_data, others)
+}
+pie_exp <- prepare_pie_data(exports) 
+pie_imp <- prepare_pie_data(imports)
+fig_exp <- plot_ly(pie_exp, labels = ~geo, values = ~value, type = 'pie', hole = 0.6,
+                   textposition = 'inside', textinfo = 'label+percent',
+                   marker = list(colors = c(
+                     "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", 
+                     "#0000FF", 
+                     "#7f7f7f"
+                   ))) %>%
+  layout(title = "Μερίδιο ΕΞΑΓΩΓΩΝ στην ΕΕ (2023)",
+         annotations = list(list(text = "Exports", showarrow = FALSE, font = list(size = 20))))
+fig_imp <- plot_ly(pie_imp, labels = ~geo, values = ~value, type = 'pie', hole = 0.6,
+                   textposition = 'inside', textinfo = 'label+percent',
+                   marker = list(colors = c(
+                     "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", 
+                     "#0000FF", 
+                     "#7f7f7f"
+                   ))) %>%
+  layout(title = "Μερίδιο ΕΙΣΑΓΩΓΩΝ στην ΕΕ (2023)",
+         annotations = list(list(text = "Imports", showarrow = FALSE, font = list(size = 20))))
+#Exports
+fig_exp
+```
+
+**Συμπεράσματα:** Οι πέντε μεγαλύτερες εξαγωγικές δυνάμεις της ΕΕ συγκεντρώνουν το μεγαλύτερο μέρος της εξαγωγικής δραστηριότητας. Η Ελλάδα κατέχει μικρό μερίδιο, γεγονός που αντικατοπτρίζει το μέγεθος της οικονομίας της.
+
+# Διαχρονική Εξέλιξη Εισαγωγών στην ΕΕ
+
+Οι εισαγωγές αγαθών στην Ευρωπαϊκή Ένωση παρουσιάζουν σαφή ανοδική πορεία στη διάρκεια της εξεταζόμενης περιόδου, με διακυμάνσεις που συνδέονται άμεσα με τις φάσεις του οικονομικού κύκλου. Ιδιαίτερη επιτάχυνση παρατηρείται μετά το 2021, εξέλιξη που αντανακλά τόσο την ανάκαμψη της ζήτησης μετά την πανδημία όσο και την έντονη άνοδο των διεθνών τιμών, ιδίως στον τομέα της ενέργειας. Η Ελλάδα ακολουθεί τη γενική ευρωπαϊκή τάση, ωστόσο το επίπεδο των εισαγωγών της παραμένει χαμηλότερο σε σύγκριση με τις μεγαλύτερες οικονομίες της ΕΕ, γεγονός που συνδέεται με το μέγεθος και τη διάρθρωση της εγχώριας οικονομίας. 
+
+Τα παραπάνω ευρήματα υπογραμμίζουν τον καθοριστικό ρόλο των εισαγωγών στη διαμόρφωση του εμπορικού ισοζυγίου και θέτουν το πλαίσιο για την ανάλυση των εξαγωγικών επιδόσεων που ακολουθεί.
+
+## Συγκριτική Ανάλυση Εισαγωγών
+
+```{r imports-evolution, fig.height=8, fig.width=12}
+#Διαχρονικη εξελιξη Εισαγωγων
+last_points_imp <- static_data_imp %>% 
+  filter(year == max(year))
+
+ggplot(static_data_imp, aes(x = year, y = imports_val, color = geo)) +
+  geom_line(size = 1) + 
+  geom_point(size = 1.5) +
+  geom_text_repel(data = last_points_imp,
+    aes(label = geo),
+    size = 3,
+    fontface = "bold",
+    nudge_x = 1,
+    direction = "y",
+    segment.size = 0.2,
+    max.overlaps = Inf) +
+  scale_color_viridis_d(option = "turbo") + 
+  scale_y_continuous(labels = scales::comma) + 
+  scale_x_continuous(limits = c(2013, 2026), breaks = 2013:2024) +
+  labs(title = "Εισαγωγές χωρών ΕΕ",
+    y = "Εισαγωγές (Εκατ. €)",
+    x = "Έτος") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+**Ανάλυση:** 
+Οι εισαγωγές αγαθών στις χώρες της Ευρωπαϊκής Ένωσης παρουσιάζουν έντονη διαχρονική άνοδο, ιδίως μετά το 2021, αντανακλώντας τόσο την ανάκαμψη της ζήτησης μετά την πανδημία όσο και την επίδραση των αυξημένων τιμών ενέργειας και πρώτων υλών. Η Ελλάδα ακολουθεί τη γενική ευρωπαϊκή τάση, ωστόσο το επίπεδο των εισαγωγών της παραμένει χαμηλότερο σε απόλυτα μεγέθη σε σύγκριση με τις μεγαλύτερες οικονομίες της ΕΕ, γεγονός που συνδέεται με το μέγεθος της εγχώριας παραγωγικής βάσης.
+
+## Κατανομή Εισαγωγών στην ΕΕ (2023)
+
+```{r imports-pie}
+#Imports
+fig_imp
+```
+
+**Παρατήρηση:** Η κατανομή των εισαγωγών ακολουθεί παρόμοιο μοτίβο με τις εξαγωγές, με τις μεγαλύτερες οικονομίες να κυριαρχούν.
+
+## Ανάλυση Εισαγωγών ανά Χώρα
+
+```{r imports-facet, fig.height=12, fig.width=14}
+#Εισαγωγες μεμονομενα
+plot_imports_facet <- imports_tidy %>% 
+  filter(!str_detect(geo, "European Union")) %>%  
+  filter(!str_detect(geo, "Euro area")) %>% 
+  ggplot(aes(x = year, y = imports_val)) +
+  geom_line(color = "blue", size = 1) + 
+  geom_area(fill = "blue", alpha = 0.2) + 
+  facet_wrap(~geo, scales = "free_y", ncol = 5) + 
+  scale_y_continuous(labels = scales::comma) +
+labs(title = "Διαχρονική Εξέλιξη Εισαγωγών ανά Χώρα (2013-2024)",
+  subtitle = "Προσοχή: Η κλίμακα είναι διαφορετική για κάθε χώρα",
+  y = "Εισαγωγές (Εκατ. €)",
+  x = "") +
+  theme_minimal() +
+  theme(strip.text = element_text(face = "bold", size = 9),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 7),
+    axis.text.y = element_text(size = 6))
+
+plot_imports_facet
+```
+
+# Εμπορικό Ισοζύγιο
+
+Το εμπορικό ισοζύγιο αποτελεί κεντρικό δείκτη της εξωτερικής ισορροπίας μιας οικονομίας.
+
+## Διαχρονική Χαρτογραφική Απεικόνιση
+
+```{r trade-balance-map, fig.height=8, fig.width=12}
+#Trade Balance
+#Διαχρονικος Χαρτης
+trade_calculated <- exports_tidy %>%
+  inner_join(imports_tidy, by = c("geo", "year")) %>%
+  mutate(trade_val = exports_val - imports_val) %>%
+  select(geo, year, trade_val) 
+
+trade_tidy <- trade_calculated 
+geo_sf <- get_eurostat_geospatial(resolution = "60", nuts_level = 0, year = 2021)
+
+map_data_all <- trade_tidy %>%
+  mutate(code = case_when(
+    geo == "Greece" ~ "EL", geo == "Germany" ~ "DE", geo == "France" ~ "FR",
+    geo == "Italy" ~ "IT", geo == "Spain" ~ "ES", geo == "Cyprus" ~ "CY",
+    geo == "Bulgaria" ~ "BG", geo == "Belgium" ~ "BE", geo == "Denmark" ~ "DK",
+    geo == "Estonia" ~ "EE", geo == "Ireland" ~ "IE", geo == "Croatia" ~ "HR",
+    geo == "Latvia" ~ "LV", geo == "Lithuania" ~ "LT", geo == "Luxembourg" ~ "LU",
+    geo == "Hungary" ~ "HU", geo == "Malta" ~ "MT", geo == "Netherlands" ~ "NL",
+    geo == "Austria" ~ "AT", geo == "Poland" ~ "PL", geo == "Portugal" ~ "PT",
+    geo == "Romania" ~ "RO", geo == "Slovenia" ~ "SI", geo == "Slovakia" ~ "SK",
+    geo == "Finland" ~ "FI", geo == "Sweden" ~ "SE", geo == "Czechia" ~ "CZ",
+    TRUE ~ NA_character_
+  )) %>%
+  filter(!is.na(code)) %>%
+  mutate(tooltip_text = paste("Χώρα:", geo, "<br>", 
+                              "Ισοζύγιο:", scales::comma(trade_val), "€"))
+
+map_final_all <- inner_join(geo_sf, map_data_all, by = c("CNTR_CODE" = "code"))
+
+year_labels <- map_final_all %>%
+  distinct(year) %>%
+  mutate(x = -15, y = 65) 
+
+p_map <- ggplot() +
+  geom_sf(data = map_final_all,
+          aes(fill = trade_val, 
+              frame = year,       
+              text = tooltip_text), 
+          size = 0.1, color = "black") + 
+  
+  geom_text(data = year_labels,
+            aes(x = x, y = y, label = year, frame = year),
+            size = 10, fontface = "bold", color = "black") +
+  scale_fill_gradientn(
+    colors = c("#800000","#FF0000","#FF9999","#E0FFFF","#87CEEB","#4169E1","#000080"), 
+    values = scales::rescale(c(
+      min(map_final_all$trade_val), 
+      min(map_final_all$trade_val)/2,
+      -1000, 
+      0, 
+      1000,  
+      max(map_final_all$trade_val)/2,
+      max(map_final_all$trade_val))), 
+    labels = scales::comma,
+    name = "Ισοζύγιο (€)",
+    na.value = "grey40") +
+  coord_sf(xlim = c(-25, 45), ylim = c(34, 72), expand = FALSE) +
+  labs(title = "Διαχρονική Εξέλιξη Εμπορικού Ισοζυγίου (Υπολογισμένο)") +
+  theme_void() +
+  theme(plot.background = element_rect(fill = "white", color = NA))
+
+final_map_anim <- ggplotly(p_map, tooltip = "text") %>%
+  animation_opts(frame = 1500, transition = 0, redraw = TRUE) %>%
+  animation_button(x = 0, xanchor = "left", y = 0, label = "Play") %>%
+  animation_slider(currentvalue = list(visible = FALSE)) %>% 
+  layout(dragmode = "pan")
+
+final_map_anim
+```
+
+**Ερμηνεία:** 
+Ο γεωγραφικός χάρτης του εμπορικού ισοζυγίου καταδεικνύει έντονες διαφοροποιήσεις μεταξύ των κρατών-μελών. Οι βόρειες και κεντρικές οικονομίες της Ευρώπης εμφανίζουν πλεονασματικές θέσεις (μπλε), ενώ αρκετές χώρες του ευρωπαϊκού Νότου, συμπεριλαμβανομένης της Ελλάδας, καταγράφουν διαχρονικά ελλείμματα (κόκκινο). 
+Το αποτέλεσμα αυτό αντανακλά διαρθρωτικά χαρακτηριστικά των οικονομιών, όπως η παραγωγική εξειδίκευση και η εξάρτηση από εισαγόμενα αγαθά 
+
+## Εμπορικό Ισοζύγιο ανά Χώρα
+
+```{r trade-balance-facet, fig.height=12, fig.width=14}
+#Μεμονομενo trade balance
+plot_data_all <- trade_tidy %>%
+  filter(!str_detect(geo, "European Union"), 
+         !str_detect(geo, "Euro area"))
+
+plot_trade_facet <- ggplot(plot_data_all, aes(x = year, y = trade_val)) +
+  geom_col(aes(fill = trade_val > 0), alpha = 0.8) +
+  scale_fill_manual(values = c("FALSE" = "#FF0000", "TRUE" = "#0000FF"),
+                    labels = c("Έλλειμμα", "Πλεόνασμα"),
+                    name = "Κατάσταση") +
+  facet_wrap(~geo, scales = "free_y", ncol = 5) + 
+  scale_y_continuous(labels = scales::comma) +
+  scale_x_continuous(breaks = c(2014, 2019, 2024)) + 
+  labs(title = "Διαχρονική Εξέλιξη Εμπορικού Ισοζυγίου ανά Χώρα (2013-2024)",
+       subtitle = "Κόκκινο = Έλλειμμα (Εισαγωγές > Εξαγωγές) | Μπλε = Πλεόνασμα (Εξαγωγές > Εισαγωγές)",
+       y = "Εμπορικό Ισοζύγιο (€)",
+       x = "") +
+  theme_minimal() +
+  theme(
+    strip.text = element_text(face = "bold", size = 9),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 7), 
+    axis.text.y = element_text(size = 6),
+    legend.position = "bottom")
+
+plot_trade_facet
+```
+
+**Σημαντικές Διαπιστώσεις:** Η Γερμανία, οι Κάτω Χώρες και η Ιρλανδία παρουσιάζουν σταθερά εμπορικά πλεονάσματα. Αντίθετα, η Ελλάδα, η Κύπρος και η Πολωνία εμφανίζουν χρόνια εμπορικά ελλείμματα.
+
+## Ισοζύγιο Αγαθών έναντι Υπηρεσιών (2023)
+
+```{r goods-vs-services, fig.height=10, fig.width=12}
+#TradeBalance Goods vs Services
+balance_data <- exp_goods %>%
+  inner_join(exp_serv, by = "geo") %>%
+  inner_join(imp_goods, by = "geo") %>%
+  inner_join(imp_serv, by = "geo") %>%
+  mutate(
+    Goods_Bal = exp_g - imp_g,      
+    Services_Bal = exp_s - imp_s,   
+    Total_Bal = Goods_Bal + Services_Bal 
+  ) %>%
+  mutate(code = countrycode(geo, origin = "country.name", destination = "eurostat")) %>%
+  mutate(code = case_when(
+    geo == "Greece" ~ "EL", geo == "United Kingdom" ~ "UK",
+    TRUE ~ code
+  )) %>%
+  filter(!is.na(code)) %>%
+  filter(!str_detect(geo, "European Union"), !str_detect(geo, "Euro area")) %>%
+  pivot_longer(cols = c(Goods_Bal, Services_Bal), 
+               names_to = "Sector", values_to = "Value") %>%
+  mutate(Sector_Label = ifelse(Sector == "Goods_Bal", "Αγαθά (Goods)", "Υπηρεσίες (Services)"))
+
+num_countries <- length(unique(balance_data$geo))
+
+p_lines <- ggplot(balance_data, aes(x = reorder(geo, Total_Bal), y = Value, fill = Sector_Label)) +
+  geom_vline(xintercept = seq(1.5, num_countries - 0.5, 1), 
+             color = "grey80", size = 0.5) +
+  geom_col(position = "dodge", width = 0.8) + 
+  coord_flip() +
+  scale_fill_manual(values = c("Αγαθά (Goods)" = "#E41A1C",    
+                               "Υπηρεσίες (Services)" = "#377EB8"),name = "") +
+  scale_y_continuous(labels = scales::comma) +
+  labs(title = "Ισοζύγιο Αγαθών vs Υπηρεσιών (2023)",
+       subtitle = "Οι γραμμές χωρίζουν τις χώρες για ευκολότερη ανάγνωση",
+       y = "Ισοζύγιο (€ εκατ.)",
+       x = "") +
+  theme_minimal() +
+  theme(legend.position = "bottom",
+        panel.grid.major.y = element_blank(), # Σβήνουμε τις παλιές γραμμές για να φαίνονται οι δικές μας
+        axis.text.y = element_text(size = 9, face = "bold"))
+
+final_interactive <- ggplotly(p_lines)
+final_interactive
+```
+
+**Ανάλυση:** Οι χώρες με ισχυρό τουριστικό τομέα (π.χ. Ελλάδα, Κύπρος) παρουσιάζουν πλεόνασμα στις υπηρεσίες που αντισταθμίζει μερικώς το έλλειμμα στα αγαθά. Οι βιομηχανικές οικονομίες (Γερμανία) έχουν πλεόνασμα κυρίως στα αγαθά.
+
+# Συγκριτική Μελέτη Επιλεγμένων Χωρών
+
+Η παρούσα ενότητα εξετάζει λεπτομερώς τέσσερις αντιπροσωπευτικές οικονομίες: την Ελλάδα, τη Γερμανία, τη Βουλγαρία και την Κύπρο.
+
+```{r case-study}
+#Case Study GR, GE, BG, CY
+target_countries <- c("Greece", "Germany", "Bulgaria", "Cyprus")
+
+prepare_data <- function(df, metric_name) {
+  df %>%
+    rename(geo = TIME) %>%
+    filter(geo %in% target_countries) %>%
+    mutate(across(-geo, as.numeric)) %>%
+    pivot_longer(cols = -geo, names_to = "year", values_to = "value") %>%
+    mutate(metric = metric_name, year = as.numeric(year))
+}
+
+trade_data <- bind_rows(
+  prepare_data(exports, "Exports"),
+  prepare_data(imports, "Imports"),        
+  prepare_data(trade_balance, "Trade Balance"))
+
+growth_data <- prepare_data(growth_rate, "Growth Rate")
+
+p_trade <- ggplot(trade_data, aes(x = year, y = value, color = metric)) +
+  geom_line(size = 1.2) +
+  geom_point(size = 1.5) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "black", alpha = 0.5) +
+  facet_wrap(~geo, scales = "free_y", ncol = 2) +
+  scale_y_continuous(labels = scales::comma) +
+  scale_x_continuous(breaks = c(2013, 2016, 2019, 2022, 2024)) +
+  scale_color_manual(values = c("Exports" = "#1A9850",       
+                                "Imports" = "#D73027",       
+                                "Trade Balance" = "#3366CC"), 
+                     name = "") +
+  labs(title = "Εμπορική Δραστηριότητα (2013-2024)",
+       subtitle = "Σύγκριση Εξαγωγών, Εισαγωγών και Ισοζυγίου",
+       y = "Αξία (€ εκατ.)",
+       x = "") +
+  theme_light() +
+  theme(strip.text = element_text(size = 12, face = "bold"),
+        legend.position = "bottom")
+
+p_growth <- ggplot(growth_data, aes(x = year, y = value, color = geo)) +
+  geom_line(size = 1.2) +
+  geom_point(size = 2) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "black") +
+  scale_x_continuous(breaks = c(2013, 2016, 2019, 2022, 2024)) +
+  labs(title = "Ρυθμός Ανάπτυξης ΑΕΠ (GDP Growth Rate)",
+       subtitle = "Ποια οικονομία αναπτύσσεται ταχύτερα;",
+       y = "Ετήσια Μεταβολή (%)",
+       x = "") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+#Imports, Exports, Trade Balance
+ggplotly(p_trade)
+```
+
+**Συγκριτικές Παρατηρήσεις:**
+
+- **Γερμανία:** Σταθερό εμπορικό πλεόνασμα με υψηλά επίπεδα τόσο εξαγωγών όσο και εισαγωγών
+- **Ελλάδα:** Χρόνιο εμπορικό έλλειμμα με σταδιακή βελτίωση
+- **Βουλγαρία:** Διαδοχική μετάβαση από έλλειμμα σε πλεόνασμα
+- **Κύπρος:** Σταθερό έλλειμμα με μικρές διακυμάνσεις
+
+```{r growth-comparison}
+#Trade Balance
+ggplotly(p_growth)
+```
+
+**Ανάλυση Ρυθμών Ανάπτυξης:** 
+Ο ρυθμός οικονομικής μεγέθυνσης παρουσιάζει σημαντικές διακυμάνσεις μεταξύ των εξεταζόμενων χωρών. Η Ελλάδα και η Κύπρος εμφανίζουν μεγαλύτερη μεταβλητότητα, γεγονός που υποδηλώνει αυξημένη ευαισθησία σε εξωτερικές διαταραχές. 
+Αντίθετα, η Γερμανία παρουσιάζει πιο σταθερή πορεία, ενώ η Βουλγαρία καταγράφει σχετικά υψηλούς ρυθμούς μεγέθυνσης, αντανακλώντας διαδικασία οικονομικής σύγκλισης
+# Εμβάθυνση: Η Ελληνική Οικονομία
+
+Η παρούσα ενότητα επικεντρώνεται στην ανάλυση των οικονομικών δεικτών της Ελλάδας σε βάθος.
+
+## Προετοιμασία Δεδομένων Ελλάδας
+
+```{r greece-data}
+#ΕΛΛΑΔΑ
+#Μεταβλητες
+get_greece_data <- function(df) {
+  df %>%
+    rename(geo = TIME) %>%
+    filter(geo == "Greece") %>%
+    mutate(across(-geo, as.numeric)) %>% 
+    pivot_longer(cols = -geo, names_to = "year", values_to = "value") %>%
+    mutate(year = as.numeric(year))
+}
+
+gr_exp <- get_greece_data(exports) %>% rename(Exports = value)
+gr_imp <- get_greece_data(imports) %>% rename(Imports = value)
+gr_bal <- get_greece_data(trade_balance) %>% rename(Balance = value)
+gr_gdp <- get_greece_data(gdp_mp) %>% rename(GDP = value)              
+gr_real_growth <- get_greece_data(growth_rate) %>% rename(Real_Growth = value) 
+```
+
+## Σύγκριση Εξαγωγών Ελλάδας με ΕΕ
+
+```{r greece-exports-comparison, fig.height=7, fig.width=11}
+# Γράφημα Εξαγωγών GR vs EU
+ggplot(exports_eu, aes(x = year, y = exports_val, group = geo)) +
+  geom_line(aes(color = ifelse(geo == "Greece", "Greece", "Other"), 
+                size = ifelse(geo == "Greece", "Greece", "Other"))) +
+  scale_color_manual(name = "Χώρα", 
+                     values = c("Greece" = "darkgreen", "Other" = "grey43"),
+                     labels = c("Greece" = "Ελλάδα", "Other" = "Λοιπές Χώρες")) +
+  scale_size_manual(name = "Χώρα",
+    values = c("Greece" = 1.2, "Other" = 0.5),
+    labels = c("Greece" = "Ελλάδα", "Other" = "Λοιπές Χώρες")) +
+  scale_y_continuous(labels = scales::comma) +
+  scale_x_continuous(breaks = 2013:2024) +
+  labs(title = "Εξέλιξη Εξαγωγών στην ΕΕ",
+       y = "Εξαγωγές (Εκατ. €)",
+       x = "Έτος") +
+  theme_minimal() +
+  theme(legend.position = "bottom",
+        legend.key = element_rect(fill = "white", color = NA))
+```
+
+**Διαπίστωση:** Οι ελληνικές εξαγωγές ακολουθούν γενικά την τάση των άλλων χωρών, αλλά με χαμηλότερο απόλυτο μέγεθος.
+
+## Σύγκριση Εισαγωγών Ελλάδας με ΕΕ
+
+```{r greece-imports-comparison, fig.height=7, fig.width=11}
+#Γράφημα Εισαγωγών GR vs EU
+ggplot(imports_eu, aes(x = year, y = imports_val, group = geo)) +  
+  geom_line(aes(color = ifelse(geo == "Greece", "Greece", "Other"), 
+                size = ifelse(geo == "Greece", "Greece", "Other"))) +
+  scale_color_manual(
+    name = "Χώρα",
+    values = c("Greece" = "blue", "Other" = "grey42"), 
+    labels = c("Greece" = "Ελλάδα", "Other" = "Λοιπές Χώρες")) +
+  scale_size_manual(name = "Χώρα",
+                    values = c("Greece" = 1.2, "Other" = 0.5),
+                    labels = c("Greece" = "Ελλάδα", "Other" = "Λοιπές Χώρες")) +
+  scale_y_continuous(labels = scales::comma) +
+  scale_x_continuous(breaks = 2013:2024) +
+  labs(title = "Εξέλιξη Εισαγωγών στην ΕΕ",
+       y = "Εισαγωγές (Εκατ. €)",
+       x = "Έτος") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+## Λεπτομερής Ανάλυση Ελληνικών Δεικτών
+
+```{r greece-detailed-analysis}
+#Γραφηματα
+greece_full <- gr_exp %>%
+  left_join(gr_imp, by = c("geo", "year")) %>%
+  left_join(gr_bal, by = c("geo", "year")) %>%
+  left_join(gr_gdp, by = c("geo", "year")) %>%
+  left_join(gr_real_growth, by = c("geo", "year")) %>%
+  mutate(
+  Openness_Index = ((Exports + Imports) / GDP) * 100,
+  Nominal_Growth = (GDP - lag(GDP)) / lag(GDP) * 100,
+  Inflation_Gap = Nominal_Growth - Real_Growth)
+
+plot_data_trade <- greece_full %>%
+  select(year, Exports, Imports, Balance) %>%
+  pivot_longer(cols = -year, names_to = "Metric", values_to = "Value")
+
+p_gr_bars <- ggplot(plot_data_trade, aes(x = year, y = Value, fill = Metric)) +
+  geom_col(position = "dodge", width = 0.7) +
+  scale_fill_manual(values = c("Exports" = "#2CA02C",   # Πράσινο
+                               "Imports" = "#D62728",   # Κόκκινο
+                               "Balance" = "#1F77B4"),  # Μπλε
+                    labels = c("Ισοζύγιο", "Εξαγωγές", "Εισαγωγές"), 
+                    name = "") +
+  scale_x_continuous(breaks = 2013:2024) +
+  scale_y_continuous(labels = scales::comma) +
+  labs(title = "1. Ελλάδα: Η Ψαλίδα του Εμπορίου (2013-2024)",
+       subtitle = "Πόσο απέχουν οι Εξαγωγές από τις Εισαγωγές;",
+       y = "Ποσά σε Εκατ. €", x = "") +
+  theme_light() +
+  theme(legend.position = "bottom")
+
+p_gr_open <- ggplot(greece_full, aes(x = year, y = Openness_Index)) +
+  geom_area(fill = "#FF7F0E", alpha = 0.2) + 
+  geom_line(color = "#FF7F0E", size = 1.5) +
+  geom_point(color = "#FF7F0E", size = 3) +
+  scale_x_continuous(breaks = 2013:2024) +
+  labs(title = "2. Πόσο 'Ανοιχτή' είναι η Ελληνική Οικονομία;",
+       subtitle = "Δείκτης Εξωστρέφειας: (Εξαγωγές + Εισαγωγές) ως % του ΑΕΠ",
+       y = "Ποσοστό % του ΑΕΠ", x = "") +
+  theme_minimal()
+
+p_gr_growth <- ggplot(greece_full, aes(x = year, y = Real_Growth, fill = Real_Growth > 0)) +
+  geom_col(show.legend = FALSE, alpha = 0.8) +
+  scale_fill_manual(values = c("TRUE" = "#2CA02C",  # Πράσινο για Ανάπτυξη
+                               "FALSE" = "#D62728")) + # Κόκκινο για Ύφεση
+  geom_hline(yintercept = 0, color = "black") +
+  scale_x_continuous(breaks = 2013:2024) +
+  labs(title = "3. Ρυθμός Οικονομικής Μεγέθυνσης (GDP Growth)",
+       subtitle = "Ετήσια μεταβολή του ΑΕΠ (%) - Κόκκινο = Ύφεση",
+       y = "Ρυθμός Ανάπτυξης (%)", x = "") +
+  theme_minimal()
+
+plot_data_inflation <- greece_full %>%
+  filter(year >= 2014) %>%
+  select(year, Nominal_Growth, Real_Growth, Inflation_Gap) %>%
+  pivot_longer(cols = c(Nominal_Growth, Real_Growth), names_to = "Type", values_to = "Percent") %>%
+  mutate(tooltip_text = paste("Έτος:", year, "<br>",
+                              ifelse(Type=="Nominal_Growth", "Ονομαστική (με πληθωρισμό):", "Πραγματική (χωρίς πληθωρισμό):"), 
+                              round(Percent, 1), "%"))
+
+inflation_line_data <- plot_data_inflation %>% 
+  filter(Type == "Nominal_Growth") %>%
+  mutate(tooltip_inf = paste("Έτος:", year, "<br>",
+                             "Πληθωρισμός / Ακρίβεια:", round(Inflation_Gap, 1), "%", "<br>",
+                             "(Η διαφορά που χάνει ο καταναλωτής)"))
+
+p_truth <- ggplot(plot_data_inflation, aes(x = year, y = Percent)) +
+  geom_col(aes(fill = Type, text = tooltip_text), position = "dodge", width = 0.7) +
+  
+  # Γραμμή Πληθωρισμού
+  geom_line(data = inflation_line_data, 
+            aes(y = Inflation_Gap, x = year), 
+            group = 1, color = "black", linetype = "dashed", size = 0.8) +
+  geom_point(data = inflation_line_data,
+             aes(y = Inflation_Gap, x = year, text = tooltip_inf),
+             color = "black", size = 2) +
+  
+  scale_fill_manual(values = c("Nominal_Growth" = "#999999",  
+                               "Real_Growth" = "#2CA02C"),    
+                    labels = c("Ονομαστική (Φουσκωμένη)", "Πραγματική (Παραγωγή)")) +
+  scale_x_continuous(breaks = 2014:2024) +
+  labs(title = "4. Πόσο 'τρώει' η ακρίβεια την ανάπτυξη;",
+       subtitle = "Γκρι = Ονομαστική | Πράσινο = Πραγματική | Μαύρη Γραμμή = Πληθωρισμός",
+       y = "Ποσοστό (%)", x = "") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+**Διατύπωση: Η Ελλάδα ακολουθεί τη γενική ευρωπαϊκή πορεία, ωστόσο το επίπεδο των εισαγωγών της παραμένει αισθητά χαμηλότερο σε σύγκριση με τις μεγαλύτερες οικονομίες της ΕΕ, γεγονός που αντανακλά το μικρότερο μέγεθος της εγχώριας οικονομίας και τη διάρθρωση της παραγωγικής της βάσης. **
+
+
+### Εμπορικό Ισοζύγιο Ελλάδας
+
+```{r greece-trade-balance}
+#Εμπορικο Ισοζυγιο
+ggplotly(p_gr_bars)
+```
+
+**Ανάλυση:** Η «ψαλίδα» μεταξύ εξαγωγών και εισαγωγών παραμένει σημαντική, αν και παρατηρείται σταδιακή σύγκλιση. Το εμπορικό έλλειμμα μειώθηκε κατά την περίοδο της κρίσης λόγω συμπίεσης των εισαγωγών.
+
+### Δείκτης Εξωστρέφειας
+
+```{r greece-openness}
+#Δεικτης Εξωστρεφειας
+ggplotly(p_gr_open)
+```
+
+**Ερμηνεία:** Ο δείκτης εξωστρέφειας της ελληνικής οικονομίας παρουσιάζει ανοδική τάση την τελευταία δεκαετία, γεγονός που υποδηλώνει ενίσχυση της διεθνούς διασύνδεσης της χώρας. Ωστόσο, η αύξηση αυτή συνδέεται τόσο με την άνοδο των εξαγωγών όσο και με την έντονη αύξηση των εισαγωγών, στοιχείο που περιορίζει τη θετική επίδραση στο εμπορικό ισοζύγιο.
+
+### Οικονομική Μεγέθυνση
+
+```{r greece-growth}
+#Οικονομικη Μεγεθυνση
+ggplotly(p_gr_growth)
+```
+
+**Παρατηρήσεις:** Η συν-εξέλιξη του δείκτη εξωστρέφειας και του ρυθμού μεγέθυνσης υποδεικνύει ότι η αυξημένη διεθνής ενσωμάτωση δεν μεταφράζεται αυτομάτως σε υψηλότερη και διατηρήσιμη ανάπτυξη. Το αποτέλεσμα αυτό αναδεικνύει τη σημασία της ποιοτικής σύνθεσης των εξαγωγών και της εγχώριας προστιθέμενης αξίας.»
+
+### Πραγματική Ανάπτυξη και Πληθωρισμός
+
+```{r greece-inflation}
+#Πραγματικη αναπτυξη και ακριβεια
+ggplotly(p_truth, tooltip = "text")
+```
+
+**Κρίσιμη Διαπίστωση:** Το διάγραμμα αποτυπώνει τη διαφορά μεταξύ ονομαστικού και πραγματικού ρυθμού οικονομικής μεγέθυνσης, αναδεικνύοντας την επίδραση του πληθωρισμού στην πραγματική οικονομική επίδοση. Κατά την περίοδο 2014–2019, οι αποκλίσεις μεταξύ των δύο μεγεθών παραμένουν περιορισμένες, γεγονός που υποδηλώνει ήπιες πληθωριστικές πιέσεις και σχετική σταθερότητα των τιμών.
+
+Αντίθετα, την περίοδο μετά το 2021 παρατηρείται έντονη απόκλιση μεταξύ ονομαστικής και πραγματικής ανάπτυξης. Ειδικότερα, ενώ ο ονομαστικός ρυθμός μεγέθυνσης εμφανίζεται ιδιαίτερα υψηλός, η πραγματική μεγέθυνση είναι αισθητά χαμηλότερη, γεγονός που υποδηλώνει ότι σημαντικό μέρος της ονομαστικής αύξησης αποδίδεται στην άνοδο των τιμών και όχι σε πραγματική αύξηση της παραγωγής.
+
+Το εύρημα αυτό καταδεικνύει ότι η υψηλή πληθωριστική πίεση «απορροφά» μέρος της οικονομικής μεγέθυνσης, περιορίζοντας την πραγματική αύξηση του εισοδήματος και της αγοραστικής δύναμης.
+# Συμπεράσματα και Συστάσεις
+
+## Κύρια Ευρήματα
+
+1. **Γεωγραφική Ασυμμετρία:** Οι χώρες της Κεντρικής και Βόρειας Ευρώπης εμφανίζουν συστηματικά εμπορικά πλεονάσματα, ενώ οι χώρες της Νότιας και Ανατολικής Ευρώπης αντιμετωπίζουν χρόνια ελλείμματα.
+
+2. **Διαρθρωτικές Διαφορές:** Χώρες με ισχυρό τουριστικό τομέα αντισταθμίζουν το έλλειμμα αγαθών με πλεόνασμα υπηρεσιών.
+
+3. **Ελληνική Οικονομία:** 
+   - Αυξημένη εξωστρέφεια και ένταξη στο διεθνές εμπόριο
+   - Χρόνιο εμπορικό έλλειμμα με τάση βελτίωσης
+   - Ισχυρή ανάκαμψη μετά την κρίση, αλλά με πληθωριστικές πιέσεις
+
+4. **Επίδραση Πανδημίας:** Η COVID-19 προκάλεσε απότομη διακοπή των εμπορικών ροών το 2020, με ταχεία ανάκαμψη στα επόμενα έτη.
+
+## Πολιτικές Συστάσεις
+
+### Για την Ελλάδα
+
+1. **Ενίσχυση Εξαγωγικής Ικανότητας:** Προώθηση εξαγωγών υψηλής προστιθέμενης αξίας και καινοτόμων προϊόντων.
+
+2. **Διαφοροποίηση Εξαγωγών:** Μείωση της εξάρτησης από παραδοσιακούς τομείς και ανάπτυξη νέων εξαγωγικών δραστηριοτήτων.
+
+3. **Αντιμετώπιση Πληθωρισμού:** Πολιτικές σταθεροποίησης των τιμών για τη διατήρηση της πραγματικής αγοραστικής δύναμης.
+
+4. **Ενίσχυση Ανταγωνιστικότητας:** Επενδύσεις σε υποδομές, τεχνολογία και ανθρώπινο κεφάλαιο.
+
+### Γενικές Παρατηρήσεις
+
+- Η παρακολούθηση του εμπορικού ισοζυγίου πρέπει να συνοδεύεται από ανάλυση της σύνθεσης εξαγωγών/εισαγωγών
+- Η διάκριση μεταξύ αγαθών και υπηρεσιών είναι κρίσιμη για την κατανόηση της οικονομικής δομής
+- Η σύνδεση μεταξύ εμπορικής απόδοσης και οικονομικής ανάπτυξης απαιτεί συνεχή παρακολούθηση
+
+## Περιορισμοί της Μελέτης
+
+- Τα στοιχεία αφορούν το επίσημο εμπόριο και δεν περιλαμβάνουν την παραοικονομία
+- Οι συναλλαγματικές ισοτιμίες επηρεάζουν τα αποτελέσματα
+- Η ανάλυση δεν λαμβάνει υπόψη την ποιότητα των εξαγωγών/εισαγωγών
+
+---
+
+**Σημείωση:** Η παρούσα έκθεση βασίζεται σε επίσημα στατιστικά στοιχεία και αποτελεί αναλυτικό εργαλείο για τη λήψη τεκμηριωμένων αποφάσεων πολιτικής.
